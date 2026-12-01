@@ -2,7 +2,7 @@ import streamlit as st
 import gspread
 from google.oauth2.service_account import Credentials
 import pandas as pd
-from datetime import datetime
+from datetime import datetime, timezone, timedelta
 import json
 
 st.set_page_config(page_title="Confirmação de Matrícula", layout="wide")
@@ -14,12 +14,17 @@ def conectar_planilha():
         "https://googleapis.com"
     ]
     creds_dict = json.loads(st.secrets["gcp_json"])
+    creds_dict["private_key"] = creds_dict["private_key"].replace("\\n", "\n")
     creds = Credentials.from_service_account_info(creds_dict, scopes=scopes)
     client = gspread.authorize(creds)
     sheet = client.open("base_matriculas_geral").sheet1
     return sheet
 
 sheet = conectar_planilha()
+
+# Data atual no fuso horário de Brasília/Belém (UTC-3)
+fuso_br = timezone(timedelta(hours=-3))
+hoje_br = datetime.now(fuso_br).strftime("%d/%m/%Y")
 
 # Carrega os dados atuais
 dados = sheet.get_all_records()
@@ -80,7 +85,7 @@ if busca:
             f1, f2, f3 = st.columns(3)
             situacao = f1.text_input("SITUAÇÃO", value=str(aluno["SITUAÇÃO"]))
             data_conf_atual = str(aluno["Data da Confirmação"]).strip()
-            data_conf = f2.text_input("Data da Confirmação", value=data_conf_atual if data_conf_atual else datetime.now().strftime("%d/%m/%Y"))
+            data_conf = f2.text_input("Data da Confirmação", value=data_conf_atual if data_conf_atual else hoje_br)
             turno_estudar = f3.text_input("TURNO Q VAI ESTURDAR", value=str(aluno["TURNO Q VAI ESTURDAR"]))
 
             f4, f5 = st.columns(2)
@@ -119,7 +124,7 @@ if busca:
             st.divider()
             f1, f2, f3 = st.columns(3)
             situacao = f1.text_input("SITUAÇÃO")
-            data_conf = f2.text_input("Data da Confirmação", value=datetime.now().strftime("%d/%m/%Y"))
+            data_conf = f2.text_input("Data da Confirmação", value=hoje_br)
             turno_estudar = f3.text_input("TURNO Q VAI ESTURDAR")
 
             f4, f5 = st.columns(2)
