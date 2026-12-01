@@ -3,18 +3,17 @@ import gspread
 from google.oauth2.service_account import Credentials
 import pandas as pd
 from datetime import datetime
+import json
 
 st.set_page_config(page_title="Confirmação de Matrícula", layout="wide")
 
-# Conexão com o Google Sheets usando os Secrets do Streamlit
 @st.cache_resource
 def conectar_planilha():
     scopes = [
         "https://googleapis.com",
         "https://googleapis.com"
     ]
-    creds_dict = dict(st.secrets["gcp_service_account"])
-    creds_dict["private_key"] = creds_dict["private_key"].replace("\\n", "\n")
+    creds_dict = json.loads(st.secrets["gcp_json"])
     creds = Credentials.from_service_account_info(creds_dict, scopes=scopes)
     client = gspread.authorize(creds)
     sheet = client.open("base_matriculas_geral").sheet1
