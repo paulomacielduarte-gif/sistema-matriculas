@@ -8,13 +8,18 @@ import json
 st.set_page_config(page_title="Confirmação de Matrícula", layout="wide")
 
 @st.cache_resource
+@st.cache_resource
 def conectar_planilha():
     scopes = [
-        "https://googleapis.com",
-        "https://googleapis.com"
+        "https://" + "://googleapis.com",
+        "https://" + "://googleapis.com"
     ]
     creds_dict = dict(st.secrets["gcp_service_account"])
     creds_dict["private_key"] = creds_dict["private_key"].replace("\\n", "\n")
+    creds_dict["auth_uri"] = "https://" + "://google.com"
+    creds_dict["token_uri"] = "https://" + "://googleapis.com"
+    creds_dict["auth_provider_x509_cert_url"] = "https://" + "://googleapis.com"
+    
     creds = Credentials.from_service_account_info(creds_dict, scopes=scopes)
     client = gspread.authorize(creds)
     sheet = client.open("base_matriculas_geral").sheet1
