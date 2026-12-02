@@ -393,7 +393,7 @@ with aba_relatorios:
         df_rel = df_rel[df_rel["SITUAÇÃO_NORM"] == filtro_sit]
     if filtro_turno != "TODOS":
         df_rel = df_rel[df_rel["TURNO_EFETIVO"] == filtro_turno]
-       if filtro_turma != "TODAS":
+    if filtro_turma != "TODAS":
         df_rel = df_rel[df_rel["TURMA"] == filtro_turma]
 
     colunas_exibir = [
@@ -417,4 +417,3 @@ with aba_relatorios:
         mime="text/csv",
         type="primary"
     )
-
