@@ -8,6 +8,34 @@ from datetime import datetime, timezone, timedelta
 st.set_page_config(page_title="Confirmação de Matrícula", layout="wide")
 
 # ==========================================
+# ESTILO VISUAL (DESTAQUE NOS CAMPOS E CARDS)
+# ==========================================
+st.markdown("""
+<style>
+    /* Destaque nos campos editáveis */
+    div[data-baseweb="input"] > div, div[data-baseweb="select"] > div {
+        border: 1.5px solid #2b5c8f !important;
+        border-radius: 6px !important;
+    }
+    /* Campos travados (somente leitura) com fundo diferenciado */
+    input:disabled {
+        background-color: #f0f2f6 !important;
+        color: #31333F !important;
+        -webkit-text-fill-color: #31333F !important;
+        font-weight: 500 !important;
+    }
+    /* Cards de métricas no topo */
+    div[data-testid="stMetric"] {
+        background-color: #f8fafc;
+        border: 1px solid #cbd5e1;
+        border-left: 5px solid #2b5c8f;
+        padding: 12px 16px;
+        border-radius: 8px;
+    }
+</style>
+""", unsafe_allow_html=True)
+
+# ==========================================
 # TELA DE LOGIN / PROTEÇÃO DE ACESSO
 # ==========================================
 if "autenticado" not in st.session_state:
@@ -31,8 +59,8 @@ if not st.session_state["autenticado"]:
 def conectar_planilha():
     creds_dict = json.loads(st.secrets["gcp_json"])
     client = gspread.service_account_from_dict(creds_dict)
-    sheet = client.open("base_matriculas_geral").sheet1
-    return sheet
+    spreadsheet = client.open("base_matriculas_geral")
+    return spreadsheet
 
 def formatar_cpf(valor):
     digitos = re.sub(r"\D", "", str(valor))
@@ -40,6 +68,14 @@ def formatar_cpf(valor):
         return ""
     digitos = digitos.zfill(11)[:11]
     return f"{digitos[:3]}.{digitos[3:6]}.{digitos[6:9]}-{digitos[9:]}"
+
+def calcular_idade(data_nasc_str, data_ref):
+    try:
+        nasc = datetime.strptime(data_nasc_str.strip(), "%d/%m/%Y")
+        idade = data_ref.year - nasc.year - ((data_ref.month, data_ref.day) < (nasc.month, nasc.day))
+        return str(idade) if 0 <= idade <= 120 else ""
+    except ValueError:
+        return ""
 
 def gerar_texto_comprovante(nome, cpf, turma, turno, situacao, data_conf, protocolo, sigep):
     return (
@@ -59,8 +95,23 @@ def gerar_texto_comprovante(nome, cpf, turma, turno, situacao, data_conf, protoc
         "Guarde este número de protocolo para acompanhamento.\n"
     )
 
+def salvar_comprovante_planilha(spreadsheet, protocolo, data_hora, nome, cpf, turma, turno, situacao, sigep, texto_comp):
+    try:
+        try:
+            aba_comp = spreadsheet.worksheet("comprovantes")
+        except gspread.WorksheetNotFound:
+            aba_comp = spreadsheet.add_worksheet(title="comprovantes", rows="1000", cols="9")
+            aba_comp.append_row([
+                "PROTOCOLO", "DATA_HORA_REGISTRO", "NOME_ALUNO", "CPF",
+                "TURMA", "TURNO_ESTUDAR", "SITUACAO", "NO_SIGEP", "COMPROVANTE_TEXTO"
+            ])
+        aba_comp.append_row([protocolo, data_hora, nome, cpf, turma, turno, situacao, sigep, texto_comp])
+    except Exception:
+        pass
+
 try:
-    sheet = conectar_planilha()
+    spreadsheet = conectar_planilha()
+    sheet = spreadsheet.sheet1
 except Exception as e:
     st.error(f"❌ Erro ao conectar com a planilha Google Sheets: {e}")
     st.stop()
@@ -69,6 +120,7 @@ except Exception as e:
 fuso_br = timezone(timedelta(hours=-3))
 agora_br = datetime.now(fuso_br)
 hoje_br = agora_br.strftime("%d/%m/%Y")
+data_hora_br = agora_br.strftime("%d/%m/%Y %H:%M:%S")
 protocolo_auto = agora_br.strftime("%d%m%Y%H%M%S") + "166"
 
 # Carrega todos os valores da planilha garantindo as 13 colunas (A até M)
@@ -141,9 +193,8 @@ with aba_atendimento:
         st.success(st.session_state["msg_sucesso"])
         st.session_state["msg_sucesso"] = ""
 
-    # Exibe o comprovante do último atendimento salvo
     if st.session_state.get("ultimo_comprovante"):
-        with st.expander("🧾 Comprovante do Último Atendimento (Clique para imprimir/baixar)", expanded=True):
+        with st.expander("🧾 Comprovante do Último Atendimento (Salvo na aba 'comprovantes')", expanded=True):
             st.code(st.session_state["ultimo_comprovante"], language="text")
             st.download_button(
                 "⬇️ Baixar Comprovante (.txt)",
@@ -219,7 +270,8 @@ with aba_atendimento:
                 f1, f2, f3 = st.columns(3)
                 situacao = f1.selectbox("SITUAÇÃO", opcoes_situacao, index=idx_sit)
                 data_conf_atual = str(aluno["Data da Confirmação"]).strip()
-                data_conf = f2.text_input("Data da Confirmação", value=data_conf_atual if data_conf_atual else hoje_br)
+                data_conf_final = data_conf_atual if data_conf_atual else hoje_br
+                f2.text_input("Data da Confirmação (Automática)", value=data_conf_final, disabled=True)
                 turno_estudar = f3.selectbox("TURNO Q VAI ESTURDAR", opcoes_turno, index=idx_turno)
 
                 f4, f5 = st.columns(2)
@@ -231,15 +283,21 @@ with aba_atendimento:
                 if st.form_submit_button("💾 Salvar Atualização", type="primary"):
                     linha_planilha = int(indice_escolhido) + 2
                     sheet.update(f"E{linha_planilha}", [[cpf_formatado]])
-                    valores_atualizados = [[situacao, data_conf, turno_estudar, protocolo_final, no_sigep]]
+                    valores_atualizados = [[situacao, data_conf_final, turno_estudar, protocolo_final, no_sigep]]
                     sheet.update(f"I{linha_planilha}:M{linha_planilha}", valores_atualizados)
                     
-                    st.session_state["ultimo_protocolo"] = protocolo_final
-                    st.session_state["ultimo_comprovante"] = gerar_texto_comprovante(
+                    texto_comp = gerar_texto_comprovante(
                         aluno["NOME DO ALUNO"], cpf_formatado, aluno["TURMA"],
-                        turno_estudar, situacao, data_conf, protocolo_final, no_sigep
+                        turno_estudar, situacao, data_conf_final, protocolo_final, no_sigep
                     )
-                    st.session_state["msg_sucesso"] = f"✅ Matrícula de {aluno['NOME DO ALUNO']} atualizada! Protocolo: {protocolo_final}"
+                    salvar_comprovante_planilha(
+                        spreadsheet, protocolo_final, data_hora_br, aluno["NOME DO ALUNO"],
+                        cpf_formatado, aluno["TURMA"], turno_estudar, situacao, no_sigep, texto_comp
+                    )
+                    
+                    st.session_state["ultimo_protocolo"] = protocolo_final
+                    st.session_state["ultimo_comprovante"] = texto_comp
+                    st.session_state["msg_sucesso"] = f"✅ Matrícula de {aluno['NOME DO ALUNO']} atualizada e comprovante salvo! Protocolo: {protocolo_final}"
                     st.session_state["limpar_busca"] = True
                     st.rerun()
 
@@ -249,12 +307,20 @@ with aba_atendimento:
         else:
             st.warning("⚠️ Aluno não encontrado no banco de dados. Preencha todos os campos abaixo para cadastrar:")
 
+            # Campo de Data de Nascimento fora do form para calcular a idade na hora em que digitar
+            turmas_existentes = sorted([t for t in df["TURMA"].unique().tolist() if str(t).strip() != "" and str(t).strip().upper() != "NÃO PACTUADO"])
+            opcoes_turma_novo = ["NÃO PACTUADO"] + turmas_existentes
+
+            st.subheader("Novo Cadastro Completo")
+            c_nasc, c_idade, c_vazio = st.columns(3)
+            data_nasc_novo = c_nasc.text_input("DATA NASCIMENTO (DD/MM/AAAA)", placeholder="Ex: 15/08/2010")
+            idade_calculada = calcular_idade(data_nasc_novo, agora_br)
+            c_idade.text_input("IDADE (Calculada Automaticamente)", value=idade_calculada, disabled=True)
+
             with st.form("form_novo_aluno"):
-                st.subheader("Novo Cadastro Completo")
-                
                 c1, c2, c3 = st.columns(3)
                 id_educ = c1.text_input("ID EDUCACENSO")
-                turma = c2.text_input("TURMA (Ano Anterior)")
+                turma = c2.selectbox("TURMA (Ano Anterior)", opcoes_turma_novo)
                 turno = c3.selectbox("TURNO (Ano Anterior)", ["MANHÃ", "TARDE", "NOITE", ""])
 
                 c4, c5 = st.columns(2)
@@ -263,15 +329,12 @@ with aba_atendimento:
                 nome_aluno = c4.text_input("NOME DO ALUNO", value=nome_inicial)
                 cpf = c5.text_input("CPF (000.000.000-00)", value=cpf_inicial)
 
-                c6, c7, c8 = st.columns(3)
-                data_nasc = c6.text_input("DATA NASCIMENTO (DD/MM/AAAA)")
-                idade = c7.text_input("IDADE")
-                nome_mae = c8.text_input("NOME DA MÃE")
+                nome_mae = st.text_input("NOME DA MÃE")
 
                 st.divider()
                 f1, f2, f3 = st.columns(3)
                 situacao = f1.selectbox("SITUAÇÃO", ["CONFIRMADA", "PENDENTE"])
-                data_conf = f2.text_input("Data da Confirmação", value=hoje_br)
+                f2.text_input("Data da Confirmação (Automática)", value=hoje_br, disabled=True)
                 turno_estudar = f3.selectbox("TURNO Q VAI ESTURDAR", ["MANHÃ", "TARDE", "NOITE"])
 
                 f4, f5 = st.columns(2)
@@ -284,21 +347,27 @@ with aba_atendimento:
                     else:
                         cpf_final = formatar_cpf(cpf)
                         nome_final = nome_aluno.strip().upper()
-                        turma_final = turma.strip().upper()
                         nova_linha = [
-                            id_educ.strip(), turma_final, turno,
+                            id_educ.strip(), turma, turno,
                             nome_final, cpf_final,
-                            data_nasc.strip(), idade.strip(), nome_mae.strip().upper(),
-                            situacao, data_conf.strip(), turno_estudar,
+                            data_nasc_novo.strip(), idade_calculada, nome_mae.strip().upper(),
+                            situacao, hoje_br, turno_estudar,
                             protocolo_auto, no_sigep
                         ]
                         sheet.append_row(nova_linha)
-                        st.session_state["ultimo_protocolo"] = protocolo_auto
-                        st.session_state["ultimo_comprovante"] = gerar_texto_comprovante(
-                            nome_final, cpf_final, turma_final,
-                            turno_estudar, situacao, data_conf.strip(), protocolo_auto, no_sigep
+                        
+                        texto_comp = gerar_texto_comprovante(
+                            nome_final, cpf_final, turma,
+                            turno_estudar, situacao, hoje_br, protocolo_auto, no_sigep
                         )
-                        st.session_state["msg_sucesso"] = f"✅ Novo aluno {nome_final} cadastrado com sucesso! Protocolo: {protocolo_auto}"
+                        salvar_comprovante_planilha(
+                            spreadsheet, protocolo_auto, data_hora_br, nome_final,
+                            cpf_final, turma, turno_estudar, situacao, no_sigep, texto_comp
+                        )
+                        
+                        st.session_state["ultimo_protocolo"] = protocolo_auto
+                        st.session_state["ultimo_comprovante"] = texto_comp
+                        st.session_state["msg_sucesso"] = f"✅ Novo aluno {nome_final} cadastrado e comprovante salvo! Protocolo: {protocolo_auto}"
                         st.session_state["limpar_busca"] = True
                         st.rerun()
 
@@ -325,26 +394,3 @@ with aba_relatorios:
     if filtro_turno != "TODOS":
         df_rel = df_rel[df_rel["TURNO_EFETIVO"] == filtro_turno]
     if filtro_turma != "TODAS":
-        df_rel = df_rel[df_rel["TURMA"] == filtro_turma]
-
-    colunas_exibir = [
-        "TURMA", "TURNO_EFETIVO", "NOME DO ALUNO", "CPF",
-        "NOME DA MÃE", "SITUAÇÃO_NORM", "Data da Confirmação",
-        "Protocolo de Atendimento", "NO SIGEP"
-    ]
-    df_exibir = df_rel[colunas_exibir].rename(columns={
-        "TURNO_EFETIVO": "TURNO",
-        "SITUAÇÃO_NORM": "SITUAÇÃO"
-    })
-
-    st.write(f"**Total filtrado:** {len(df_exibir)} aluno(s)")
-    st.dataframe(df_exibir, use_container_width=True, hide_index=True)
-
-    csv_dados = df_exibir.to_csv(index=False, sep=";").encode("utf-8-sig")
-    st.download_button(
-        "📥 Baixar Lista Filtrada (Excel / CSV)",
-        data=csv_dados,
-        file_name=f"lista_matriculas_{filtro_sit.lower()}_{filtro_turma}.csv",
-        mime="text/csv",
-        type="primary"
-    )
