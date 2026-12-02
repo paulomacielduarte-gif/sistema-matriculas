@@ -393,4 +393,28 @@ with aba_relatorios:
         df_rel = df_rel[df_rel["SITUAÇÃO_NORM"] == filtro_sit]
     if filtro_turno != "TODOS":
         df_rel = df_rel[df_rel["TURNO_EFETIVO"] == filtro_turno]
-    if filtro_turma != "TODAS":
+       if filtro_turma != "TODAS":
+        df_rel = df_rel[df_rel["TURMA"] == filtro_turma]
+
+    colunas_exibir = [
+        "TURMA", "TURNO_EFETIVO", "NOME DO ALUNO", "CPF",
+        "NOME DA MÃE", "SITUAÇÃO_NORM", "Data da Confirmação",
+        "Protocolo de Atendimento", "NO SIGEP"
+    ]
+    df_exibir = df_rel[colunas_exibir].rename(columns={
+        "TURNO_EFETIVO": "TURNO",
+        "SITUAÇÃO_NORM": "SITUAÇÃO"
+    })
+
+    st.write(f"**Total filtrado:** {len(df_exibir)} aluno(s)")
+    st.dataframe(df_exibir, use_container_width=True, hide_index=True)
+
+    csv_dados = df_exibir.to_csv(index=False, sep=";").encode("utf-8-sig")
+    st.download_button(
+        "📥 Baixar Lista Filtrada (Excel / CSV)",
+        data=csv_dados,
+        file_name=f"lista_matriculas_{filtro_sit.lower()}_{filtro_turma}.csv",
+        mime="text/csv",
+        type="primary"
+    )
+
