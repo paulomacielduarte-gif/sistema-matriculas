@@ -64,7 +64,6 @@ mask_conf = sit_norm == "CONFIRMADA"
 total_confirmados = int(mask_conf.sum())
 total_pendentes = total_geral - total_confirmados
 
-# Define o turno efetivo (usa o turno que vai estudar se já preenchido; senão, o turno anterior)
 turno_novo = df["TURNO Q VAI ESTURDAR"].astype(str).str.strip().str.upper()
 turno_ant = df["TURNO"].astype(str).str.strip().str.upper()
 turno_efetivo = turno_novo.where(turno_novo != "", turno_ant)
@@ -103,7 +102,6 @@ if busca:
     busca_digitos = re.sub(r"\D", "", busca)
     mask_nome = df["NOME DO ALUNO"].astype(str).str.contains(busca, case=False, na=False)
     
-    # Busca tanto pelo CPF formatado quanto apenas pelos números
     cpf_planilha_digitos = df["CPF"].astype(str).str.replace(r"\D", "", regex=True)
     if busca_digitos:
         mask_cpf = (
@@ -150,7 +148,6 @@ if busca:
             st.divider()
             st.subheader("Preencher Dados de Confirmação")
             
-            # Prepara valores padrão das listas suspensas
             opcoes_situacao = ["CONFIRMADA", "PENDENTE"]
             sit_atual = str(aluno["SITUAÇÃO"]).strip().upper()
             idx_sit = opcoes_situacao.index(sit_atual) if sit_atual in opcoes_situacao else 0
@@ -174,7 +171,7 @@ if busca:
             protocolo = f4.text_input("Protocolo de Atendimento", value=prot_atual if prot_atual else protocolo_auto)
             no_sigep = f5.selectbox("NO SIGEP", opcoes_sigep, index=idx_sigep)
 
-    if st.form_submit_button("💾 Salvar Atualização", type="primary"):
+            if st.form_submit_button("💾 Salvar Atualização", type="primary"):
                 linha_planilha = int(indice_escolhido) + 2
                 sheet.update(f"E{linha_planilha}", [[cpf_formatado]])
                 valores_atualizados = [[situacao, data_conf, turno_estudar, protocolo, no_sigep]]
