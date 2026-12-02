@@ -358,3 +358,163 @@ with aba_atendimento:
                     st.session_state["msg_sucesso"] = f"✅ Matrícula de {nome_salvar} atualizada e comprovante salvo! Protocolo: {protocolo_final}"
                     st.session_state["limpar_busca"] = True
                     st.rerun()
+
+        # ==========================================
+        # CENÁRIO B: ALUNO NÃO ENCONTRADO (CADASTRO NOVO)
+        # ==========================================
+        else:
+            st.warning("⚠️ Aluno não encontrado no banco de dados. Preencha todos os campos abaixo para cadastrar:")
+
+            turmas_existentes = sorted([t for t in df["TURMA"].unique().tolist() if str(t).strip() != "" and str(t).strip().upper() != "NÃO PACTUADO"])
+            opcoes_turma_novo = ["NÃO PACTUADO"] + turmas_existentes
+
+            st.subheader("Novo Cadastro Completo")
+            c_nasc, c_idade, c_vazio = st.columns(3)
+            data_nasc_raw = c_nasc.text_input("DATA NASCIMENTO (DD/MM/AAAA ou DDMMAAAA)", placeholder="Ex: 01/12/2010 ou 01122010")
+            data_nasc_novo = formatar_data_br(data_nasc_raw)
+            idade_calculada = calcular_idade(data_nasc_novo, agora_br)
+            c_idade.text_input("IDADE (Calculada Automaticamente)", value=idade_calculada, disabled=True)
+
+            with st.form("form_novo_aluno"):
+                c1, c2, c3 = st.columns(3)
+                id_educ = c1.text_input("ID EDUCACENSO")
+                turma = c2.selectbox("TURMA (Ano Anterior)", opcoes_turma_novo)
+                turno = c3.selectbox("TURNO (Ano Anterior)", ["MANHÃ", "TARDE", "NOITE", ""])
+
+                c4, c5 = st.columns(2)
+                nome_inicial = "" if busca.isdigit() else busca.upper()
+                cpf_inicial = formatar_cpf(busca) if busca.isdigit() else ""
+                nome_aluno = c4.text_input("NOME DO ALUNO", value=nome_inicial)
+                cpf = c5.text_input("CPF (000.000.000-00)", value=cpf_inicial)
+
+                nome_mae = st.text_input("NOME DA MÃE")
+
+                st.divider()
+                f1, f2, f3 = st.columns(3)
+                situacao = f1.selectbox("SITUAÇÃO", ["CONFIRMADA", "PENDENTE"])
+                f2.text_input("Data da Confirmação (Automática)", value=hoje_br, disabled=True)
+                turno_estudar = f3.selectbox("TURNO Q VAI ESTURDAR", ["MANHÃ", "TARDE", "NOITE"])
+
+                f4, f5 = st.columns(2)
+                f4.text_input("Protocolo de Atendimento (Automático)", value=protocolo_auto, disabled=True)
+                no_sigep = f5.selectbox("NO SIGEP", ["PENDENTE", "OK"])
+
+                if st.form_submit_button("➕ Cadastrar Novo Aluno", type="primary"):
+                    if not nome_aluno.strip():
+                        st.error("O campo NOME DO ALUNO é obrigatório.")
+                    else:
+                        cpf_final = formatar_cpf(cpf)
+                        nome_final = nome_aluno.strip().upper()
+                        nova_linha = [
+                            id_educ.strip(), turma, turno,
+                            nome_final, cpf_final,
+                            data_nasc_novo, idade_calculada, nome_mae.strip().upper(),
+                            situacao, hoje_br, turno_estudar,
+                            protocolo_auto, no_sigep
+                        ]
+                        sheet.append_row(nova_linha)
+                        
+                        texto_comp = gerar_texto_comprovante(
+                            nome_final, cpf_final, turma,
+                            turno_estudar, situacao, hoje_br, protocolo_auto, no_sigep
+                        )
+                        salvar_comprovante_planilha(
+                            spreadsheet, protocolo_auto, data_hora_br, nome_final,
+                            cpf_final, turma, turno_estudar, situacao, no_sigep, texto_comp
+                        )
+                        
+                        st.session_state["ultimo_protocolo"] = protocolo_auto
+                        st.session_state["ultimo_comprovante"] = texto_comp
+                        st.session_state["msg_sucesso"] = f"✅ Novo aluno {nome_final} cadastrado e comprovante salvo! Protocolo: {protocolo_auto}"
+                        st.session_state["limpar_busca"] = True
+                        st.rerun()
+
+# ==========================================
+# ABA 2: REIMPRIMIR COMPROVANTE ANTIGO
+# ==========================================
+with aba_comprovantes:
+    st.subheader("🧾 Buscar e Reimprimir Comprovante")
+    busca_comp = st.text_input("Pesquisar comprovante por Nome do Aluno, CPF ou Número do Protocolo:").strip()
+    
+    if busca_comp:
+        busca_comp_dig = re.sub(r"\D", "", busca_comp)
+        df_comp_base = df[df["Protocolo de Atendimento"].astype(str).str.strip() != ""].copy()
+        
+        m_nome = df_comp_base["NOME DO ALUNO"].astype(str).str.contains(busca_comp, case=False, na=False)
+        m_prot = df_comp_base["Protocolo de Atendimento"].astype(str).str.contains(busca_comp, case=False, na=False)
+        cpf_dig_comp = df_comp_base["CPF"].astype(str).str.replace(r"\D", "", regex=True)
+        m_cpf = cpf_dig_comp.str.contains(busca_comp_dig, na=False) if busca_comp_dig else False
+        
+        res_comp = df_comp_base[m_nome | m_prot | m_cpf]
+        
+        if not res_comp.empty:
+            idx_comp = st.selectbox(
+                "Selecione o atendimento para reimprimir:",
+                res_comp.index.tolist(),
+                format_func=lambda i: f"Protocolo {df.loc[i, 'Protocolo de Atendimento']} — {df.loc[i, 'NOME DO ALUNO']} ({df.loc[i, 'Data da Confirmação']})"
+            )
+            reg = df.loc[idx_comp]
+            turno_comp = str(reg["TURNO Q VAI ESTURDAR"]).strip() or str(reg["TURNO"]).strip()
+            texto_reimp = gerar_texto_comprovante(
+                reg["NOME DO ALUNO"], formatar_cpf(reg["CPF"]), reg["TURMA"],
+                turno_comp, reg["SITUAÇÃO"], reg["Data da Confirmação"],
+                reg["Protocolo de Atendimento"], reg["NO SIGEP"]
+            )
+            st.code(texto_reimp, language="text")
+            st.download_button(
+                "⬇️ Baixar Comprovante (.txt)",
+                data=texto_reimp,
+                file_name=f"comprovante_{reg['Protocolo de Atendimento']}.txt",
+                mime="text/plain",
+                type="primary"
+            )
+        else:
+            st.info("Nenhum comprovante encontrado com esse filtro.")
+
+# ==========================================
+# ABA 3: RELATÓRIOS E EXPORTAÇÃO POR TURMA
+# ==========================================
+with aba_relatorios:
+    st.subheader("📊 Consulta e Exportação de Listas")
+    
+    df_rel = df.copy()
+    df_rel["SITUAÇÃO_NORM"] = df_rel["SITUAÇÃO"].astype(str).str.strip().str.upper().replace("", "PENDENTE")
+    df_rel["TURNO_EFETIVO"] = turno_efetivo
+    df_rel["CPF"] = df_rel["CPF"].apply(formatar_cpf)
+
+    r1, r2, r3 = st.columns(3)
+    filtro_sit = r1.selectbox("Filtrar por Situação:", ["TODOS", "PENDENTE", "CONFIRMADA"])
+    filtro_turno = r2.selectbox("Filtrar por Turno:", ["TODOS", "MANHÃ", "TARDE", "NOITE"])
+    
+    turmas_disponiveis = ["TODAS"] + sorted([t for t in df_rel["TURMA"].unique().tolist() if str(t).strip() != ""])
+    filtro_turma = r3.selectbox("Filtrar por Turma:", turmas_disponiveis)
+
+    if filtro_sit != "TODOS":
+        df_rel = df_rel[df_rel["SITUAÇÃO_NORM"] == filtro_sit]
+    if filtro_turno != "TODOS":
+        df_rel = df_rel[df_rel["TURNO_EFETIVO"] == filtro_turno]
+    if filtro_turma != "TODAS":
+        df_rel = df_rel[df_rel["TURMA"] == filtro_turma]
+
+    colunas_exibir = [
+        "TURMA", "TURNO_EFETIVO", "NOME DO ALUNO", "CPF",
+        "NOME DA MÃE", "SITUAÇÃO_NORM", "Data da Confirmação",
+        "Protocolo de Atendimento", "NO SIGEP"
+    ]
+    df_exibir = df_rel[colunas_exibir].rename(columns={
+        "TURNO_EFETIVO": "TURNO",
+        "SITUAÇÃO_NORM": "SITUAÇÃO"
+    })
+
+    st.write(f"**Total filtrado:** {len(df_exibir)} aluno(s)")
+    st.dataframe(df_exibir, use_container_width=True, hide_index=True)
+
+    csv_dados = df_exibir.to_csv(index=False, sep=";").encode("utf-8-sig")
+    st.download_button(
+        "📥 Baixar Lista Filtrada (Excel / CSV)",
+        data=csv_dados,
+        file_name=f"lista_matriculas_{filtro_sit.lower()}_{filtro_turma}.csv",
+        mime="text/csv",
+        type="primary"
+    )
+
