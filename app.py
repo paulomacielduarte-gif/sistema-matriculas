@@ -174,7 +174,7 @@ if busca:
             protocolo = f4.text_input("Protocolo de Atendimento", value=prot_atual if prot_atual else protocolo_auto)
             no_sigep = f5.selectbox("NO SIGEP", opcoes_sigep, index=idx_sigep)
 
-                   if st.form_submit_button("💾 Salvar Atualização", type="primary"):
+    if st.form_submit_button("💾 Salvar Atualização", type="primary"):
                 linha_planilha = int(indice_escolhido) + 2
                 sheet.update(f"E{linha_planilha}", [[cpf_formatado]])
                 valores_atualizados = [[situacao, data_conf, turno_estudar, protocolo, no_sigep]]
