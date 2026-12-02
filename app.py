@@ -8,29 +8,60 @@ from datetime import datetime, timezone, timedelta
 st.set_page_config(page_title="Confirmação de Matrícula", layout="wide")
 
 # ==========================================
-# ESTILO VISUAL (DESTAQUE NOS CAMPOS E CARDS)
+# ESTILO VISUAL (DESTAQUE NOS TÍTULOS E CAMPOS EDITÁVEIS)
 # ==========================================
 st.markdown("""
 <style>
-    /* Destaque nos campos editáveis */
-    div[data-baseweb="input"] > div, div[data-baseweb="select"] > div {
-        border: 1.5px solid #2b5c8f !important;
-        border-radius: 6px !important;
+    /* 1. Títulos dos campos (Labels) em destaque */
+    div[data-testid="stWidgetLabel"] p {
+        font-weight: 700 !important;
+        font-size: 0.94rem !important;
+        letter-spacing: 0.02em;
+        margin-bottom: 4px !important;
     }
-    /* Campos travados (somente leitura) com fundo diferenciado */
+
+    /* 2. Campos EDITÁVEIS (Para preencher/selecionar) com destaque claro */
+    div[data-baseweb="input"]:not(:has(input:disabled)) > div,
+    div[data-baseweb="select"]:not(:has(input:disabled)) > div {
+        border: 2px solid #2563eb !important;
+        background-color: rgba(37, 99, 235, 0.06) !important;
+        border-radius: 8px !important;
+        transition: all 0.2s ease;
+    }
+
+    /* Efeito ao clicar dentro do campo editável */
+    div[data-baseweb="input"]:not(:has(input:disabled)) > div:focus-within,
+    div[data-baseweb="select"]:not(:has(input:disabled)) > div:focus-within {
+        border-color: #1d4ed8 !important;
+        background-color: rgba(37, 99, 235, 0.12) !important;
+        box-shadow: 0 0 0 3px rgba(37, 99, 235, 0.22) !important;
+    }
+
+    /* 3. Campos TRAVADOS (Somente leitura / Automáticos) discretos */
+    div[data-baseweb="input"]:has(input:disabled) > div {
+        border: 1px dashed rgba(148, 163, 184, 0.45) !important;
+        background-color: rgba(148, 163, 184, 0.08) !important;
+        border-radius: 8px !important;
+    }
     input:disabled {
-        background-color: #f0f2f6 !important;
-        color: #31333F !important;
-        -webkit-text-fill-color: #31333F !important;
+        opacity: 0.85 !important;
         font-weight: 500 !important;
     }
+
     /* Cards de métricas no topo */
     div[data-testid="stMetric"] {
-        background-color: #f8fafc;
-        border: 1px solid #cbd5e1;
-        border-left: 5px solid #2b5c8f;
-        padding: 12px 16px;
-        border-radius: 8px;
+        background-color: rgba(37, 99, 235, 0.06);
+        border: 1px solid rgba(37, 99, 235, 0.25);
+        border-left: 5px solid #2563eb;
+        padding: 14px 18px;
+        border-radius: 10px;
+    }
+
+    /* Caixas de turno (st.info) no mesmo tom */
+    div[data-testid="stAlert"] {
+        background-color: rgba(37, 99, 235, 0.06) !important;
+        border: 1px solid rgba(37, 99, 235, 0.22) !important;
+        border-radius: 8px !important;
     }
 </style>
 """, unsafe_allow_html=True)
@@ -307,7 +338,6 @@ with aba_atendimento:
         else:
             st.warning("⚠️ Aluno não encontrado no banco de dados. Preencha todos os campos abaixo para cadastrar:")
 
-            # Campo de Data de Nascimento fora do form para calcular a idade na hora em que digitar
             turmas_existentes = sorted([t for t in df["TURMA"].unique().tolist() if str(t).strip() != "" and str(t).strip().upper() != "NÃO PACTUADO"])
             opcoes_turma_novo = ["NÃO PACTUADO"] + turmas_existentes
 
@@ -398,22 +428,3 @@ with aba_relatorios:
 
     colunas_exibir = [
         "TURMA", "TURNO_EFETIVO", "NOME DO ALUNO", "CPF",
-        "NOME DA MÃE", "SITUAÇÃO_NORM", "Data da Confirmação",
-        "Protocolo de Atendimento", "NO SIGEP"
-    ]
-    df_exibir = df_rel[colunas_exibir].rename(columns={
-        "TURNO_EFETIVO": "TURNO",
-        "SITUAÇÃO_NORM": "SITUAÇÃO"
-    })
-
-    st.write(f"**Total filtrado:** {len(df_exibir)} aluno(s)")
-    st.dataframe(df_exibir, use_container_width=True, hide_index=True)
-
-    csv_dados = df_exibir.to_csv(index=False, sep=";").encode("utf-8-sig")
-    st.download_button(
-        "📥 Baixar Lista Filtrada (Excel / CSV)",
-        data=csv_dados,
-        file_name=f"lista_matriculas_{filtro_sit.lower()}_{filtro_turma}.csv",
-        mime="text/csv",
-        type="primary"
-    )
