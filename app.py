@@ -8,7 +8,6 @@ st.set_page_config(page_title="Confirmação de Matrícula", layout="wide")
 
 @st.cache_resource
 def conectar_planilha():
-    # Lê o conteúdo completo do JSON salvo nos Secrets do Streamlit
     creds_dict = json.loads(st.secrets["gcp_json"])
     client = gspread.service_account_from_dict(creds_dict)
     sheet = client.open("base_matriculas_geral").sheet1
@@ -24,9 +23,8 @@ except Exception as e:
 fuso_br = timezone(timedelta(hours=-3))
 hoje_br = datetime.now(fuso_br).strftime("%d/%m/%Y")
 
-# Carrega os dados atuais
-dados = sheet.get_all_records()
-df = pd.DataFrame(dados)
+# Carrega todos os valores da planilha garantindo as 13 colunas (A até M)
+valores_brutos = sheet.get_all_values()
 
 COLUNAS = [
     "ID EDUCACENSO", "TURMA", "TURNO", "NOME DO ALUNO", "CPF",
@@ -35,7 +33,14 @@ COLUNAS = [
     "Protocolo de Atendimento", "NO SIGEP"
 ]
 
-if df.empty:
+if len(valores_brutos) > 1:
+    linhas_padronizadas = []
+    for linha in valores_brutos[1:]:
+        # Garante que cada linha tenha exatamente 13 colunas (preenche com "" se faltar alguma no final)
+        linha_ajustada = (linha + [""] * 13)[:13]
+        linhas_padronizadas.append(linha_ajustada)
+    df = pd.DataFrame(linhas_padronizadas, columns=COLUNAS)
+else:
     df = pd.DataFrame(columns=COLUNAS)
 
 st.title("📋 Sistema de Confirmação e Cadastro de Alunos")
@@ -78,7 +83,7 @@ if busca:
             c8.text_input("NOME DA MÃE", value=str(aluno["NOME DA MÃE"]), disabled=True)
 
             st.divider()
-            st.subheader("Preencher Dados de Confirmação (Texto Livre)")
+            st.subheader("Preencher Dados de Confirmação")
             
             f1, f2, f3 = st.columns(3)
             situacao = f1.text_input("SITUAÇÃO", value=str(aluno["SITUAÇÃO"]))
