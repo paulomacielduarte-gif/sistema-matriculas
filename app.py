@@ -426,7 +426,7 @@ with aba_relatorios:
     if filtro_turma != "TODAS":
         df_rel = df_rel[df_rel["TURMA"] == filtro_turma]
 
-       colunas_exibir = [
+    colunas_exibir = [
         "TURMA", "TURNO_EFETIVO", "NOME DO ALUNO", "CPF",
         "NOME DA MÃE", "SITUAÇÃO_NORM", "Data da Confirmação",
         "Protocolo de Atendimento", "NO SIGEP"
@@ -447,4 +447,3 @@ with aba_relatorios:
         mime="text/csv",
         type="primary"
     )
-
