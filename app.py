@@ -227,3 +227,15 @@ if busca:
                     cpf_final = formatar_cpf(cpf)
                     nova_linha = [
                         id_educ.strip(), turma.strip().upper(), turno,
+                                nova_linha = [
+                        id_educ.strip(), turma.strip().upper(), turno,
+                        nome_aluno.strip().upper(), cpf_final,
+                        data_nasc.strip(), idade.strip(), nome_mae.strip().upper(),
+                        situacao, data_conf.strip(), turno_estudar,
+                        protocolo.strip(), no_sigep
+                    ]
+                    sheet.append_row(nova_linha)
+                    st.session_state["msg_sucesso"] = f"✅ Novo aluno {nome_aluno.strip().upper()} cadastrado com sucesso! Protocolo: {protocolo}"
+                    st.session_state["limpar_busca"] = True
+                    st.rerun()
+
