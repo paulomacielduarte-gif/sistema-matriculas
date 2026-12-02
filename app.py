@@ -8,7 +8,7 @@ from datetime import datetime, timezone, timedelta
 st.set_page_config(page_title="Confirmação de Matrícula", layout="wide")
 
 # ==========================================
-# ESTILO VISUAL (DESTAQUE NOS TÍTULOS E CAMPOS EDITÁVEIS)
+# ESTILO VISUAL (CAMPOS TRAVADOS ESCUROS E EDITÁVEIS DESTACADOS)
 # ==========================================
 st.markdown("""
 <style>
@@ -20,7 +20,7 @@ st.markdown("""
         margin-bottom: 4px !important;
     }
 
-    /* 2. Campos EDITÁVEIS (Para preencher/selecionar) com destaque claro */
+    /* 2. Campos EDITÁVEIS (Para preencher/selecionar) */
     div[data-baseweb="input"]:not(:has(input:disabled)) > div,
     div[data-baseweb="select"]:not(:has(input:disabled)) > div {
         border: 2px solid #2563eb !important;
@@ -29,7 +29,6 @@ st.markdown("""
         transition: all 0.2s ease;
     }
 
-    /* Efeito ao clicar dentro do campo editável */
     div[data-baseweb="input"]:not(:has(input:disabled)) > div:focus-within,
     div[data-baseweb="select"]:not(:has(input:disabled)) > div:focus-within {
         border-color: #1d4ed8 !important;
@@ -37,15 +36,17 @@ st.markdown("""
         box-shadow: 0 0 0 3px rgba(37, 99, 235, 0.22) !important;
     }
 
-    /* 3. Campos TRAVADOS (Somente leitura / Automáticos) discretos */
+    /* 3. Campos TRAVADOS (Somente leitura / Automáticos) escuros e nítidos */
     div[data-baseweb="input"]:has(input:disabled) > div {
-        border: 1px dashed rgba(148, 163, 184, 0.45) !important;
-        background-color: rgba(148, 163, 184, 0.08) !important;
+        border: 1.5px solid #475569 !important;
+        background-color: #1e293b !important;
         border-radius: 8px !important;
     }
     input:disabled {
-        opacity: 0.85 !important;
-        font-weight: 500 !important;
+        color: #f8fafc !important;
+        -webkit-text-fill-color: #f8fafc !important;
+        opacity: 1 !important;
+        font-weight: 600 !important;
     }
 
     /* Cards de métricas no topo */
@@ -57,7 +58,7 @@ st.markdown("""
         border-radius: 10px;
     }
 
-    /* Caixas de turno (st.info) no mesmo tom */
+    /* Caixas de turno (st.info) */
     div[data-testid="stAlert"] {
         background-color: rgba(37, 99, 235, 0.06) !important;
         border: 1px solid rgba(37, 99, 235, 0.22) !important;
@@ -100,9 +101,16 @@ def formatar_cpf(valor):
     digitos = digitos.zfill(11)[:11]
     return f"{digitos[:3]}.{digitos[3:6]}.{digitos[6:9]}-{digitos[9:]}"
 
+def formatar_data_br(valor):
+    digitos = re.sub(r"\D", "", str(valor))
+    if len(digitos) == 8:
+        return f"{digitos[:2]}/{digitos[2:4]}/{digitos[4:]}"
+    return str(valor).strip()
+
 def calcular_idade(data_nasc_str, data_ref):
+    data_fmt = formatar_data_br(data_nasc_str)
     try:
-        nasc = datetime.strptime(data_nasc_str.strip(), "%d/%m/%Y")
+        nasc = datetime.strptime(data_fmt, "%d/%m/%Y")
         idade = data_ref.year - nasc.year - ((data_ref.month, data_ref.day) < (nasc.month, nasc.day))
         return str(idade) if 0 <= idade <= 120 else ""
     except ValueError:
@@ -208,9 +216,13 @@ for col, nome_turno, icone in [(t1, "MANHÃ", "🌅"), (t2, "TARDE", "☀️"), 
 st.divider()
 
 # ==========================================
-# ABAS: ATENDIMENTO E RELATÓRIOS
+# ABAS PRINCIPAIS DO SISTEMA
 # ==========================================
-aba_atendimento, aba_relatorios = st.tabs(["🔍 Atendimento e Matrícula", "📊 Relatórios e Pendentes por Turma"])
+aba_atendimento, aba_comprovantes, aba_relatorios = st.tabs([
+    "🔍 Atendimento e Matrícula",
+    "🧾 Reimprimir Comprovante",
+    "📊 Relatórios e Pendentes por Turma"
+])
 
 with aba_atendimento:
     if "campo_busca" not in st.session_state:
@@ -225,7 +237,7 @@ with aba_atendimento:
         st.session_state["msg_sucesso"] = ""
 
     if st.session_state.get("ultimo_comprovante"):
-        with st.expander("🧾 Comprovante do Último Atendimento (Salvo na aba 'comprovantes')", expanded=True):
+        with st.expander("🧾 Comprovante do Último Atendimento (Salvo na planilha)", expanded=True):
             st.code(st.session_state["ultimo_comprovante"], language="text")
             st.download_button(
                 "⬇️ Baixar Comprovante (.txt)",
@@ -267,21 +279,25 @@ with aba_atendimento:
             aluno = df.loc[indice_escolhido]
             cpf_formatado = formatar_cpf(aluno["CPF"])
 
+            # Opção para destravar edição dos dados cadastrais antigos se necessário
+            editar_cadastro = st.checkbox("✏️ Liberar edição dos dados cadastrais deste aluno (Nome, CPF, Nascimento, Mãe, etc.)")
+
             with st.form("form_atualizar"):
-                st.subheader("Dados Cadastrais — Ano Anterior (Somente Leitura)")
+                st.subheader("Dados Cadastrais — Ano Anterior")
                 c1, c2, c3 = st.columns(3)
-                c1.text_input("ID EDUCACENSO", value=str(aluno["ID EDUCACENSO"]), disabled=True)
-                c2.text_input("TURMA (Ano Anterior)", value=str(aluno["TURMA"]), disabled=True)
-                c3.text_input("TURNO (Ano Anterior)", value=str(aluno["TURNO"]), disabled=True)
+                id_educ_ed = c1.text_input("ID EDUCACENSO", value=str(aluno["ID EDUCACENSO"]), disabled=not editar_cadastro)
+                turma_ed = c2.text_input("TURMA (Ano Anterior)", value=str(aluno["TURMA"]), disabled=not editar_cadastro)
+                turno_ed = c3.text_input("TURNO (Ano Anterior)", value=str(aluno["TURNO"]), disabled=not editar_cadastro)
 
                 c4, c5 = st.columns(2)
-                c4.text_input("NOME DO ALUNO", value=str(aluno["NOME DO ALUNO"]), disabled=True)
-                c5.text_input("CPF", value=cpf_formatado, disabled=True)
+                nome_ed = c4.text_input("NOME DO ALUNO", value=str(aluno["NOME DO ALUNO"]), disabled=not editar_cadastro)
+                cpf_ed = c5.text_input("CPF", value=cpf_formatado, disabled=not editar_cadastro)
 
                 c6, c7, c8 = st.columns(3)
-                c6.text_input("DATA NASCIMENTO", value=str(aluno["DATA NASCIMENTO"]), disabled=True)
-                c7.text_input("IDADE", value=str(aluno["IDADE"]), disabled=True)
-                c8.text_input("NOME DA MÃE", value=str(aluno["NOME DA MÃE"]), disabled=True)
+                nasc_ed = c6.text_input("DATA NASCIMENTO", value=str(aluno["DATA NASCIMENTO"]), disabled=not editar_cadastro)
+                idade_auto_ed = calcular_idade(nasc_ed, agora_br) if editar_cadastro else str(aluno["IDADE"])
+                idade_ed = c7.text_input("IDADE", value=idade_auto_ed if idade_auto_ed else str(aluno["IDADE"]), disabled=True)
+                mae_ed = c8.text_input("NOME DA MÃE", value=str(aluno["NOME DA MÃE"]), disabled=not editar_cadastro)
 
                 st.divider()
                 st.subheader("Preencher Dados de Confirmação")
@@ -313,137 +329,32 @@ with aba_atendimento:
 
                 if st.form_submit_button("💾 Salvar Atualização", type="primary"):
                     linha_planilha = int(indice_escolhido) + 2
-                    sheet.update(f"E{linha_planilha}", [[cpf_formatado]])
-                    valores_atualizados = [[situacao, data_conf_final, turno_estudar, protocolo_final, no_sigep]]
-                    sheet.update(f"I{linha_planilha}:M{linha_planilha}", valores_atualizados)
+                    cpf_salvar = formatar_cpf(cpf_ed)
+                    nome_salvar = nome_ed.strip().upper()
+                    turma_salvar = turma_ed.strip().upper()
+                    nasc_salvar = formatar_data_br(nasc_ed)
+                    idade_salvar = calcular_idade(nasc_salvar, agora_br) or str(aluno["IDADE"])
+
+                    # Atualiza a linha inteira (colunas A até M)
+                    linha_completa = [[
+                        id_educ_ed.strip(), turma_salvar, turno_ed.strip().upper(),
+                        nome_salvar, cpf_salvar, nasc_salvar, idade_salvar,
+                        mae_ed.strip().upper(), situacao, data_conf_final,
+                        turno_estudar, protocolo_final, no_sigep
+                    ]]
+                    sheet.update(f"A{linha_planilha}:M{linha_planilha}", linha_completa)
                     
                     texto_comp = gerar_texto_comprovante(
-                        aluno["NOME DO ALUNO"], cpf_formatado, aluno["TURMA"],
+                        nome_salvar, cpf_salvar, turma_salvar,
                         turno_estudar, situacao, data_conf_final, protocolo_final, no_sigep
                     )
                     salvar_comprovante_planilha(
-                        spreadsheet, protocolo_final, data_hora_br, aluno["NOME DO ALUNO"],
-                        cpf_formatado, aluno["TURMA"], turno_estudar, situacao, no_sigep, texto_comp
+                        spreadsheet, protocolo_final, data_hora_br, nome_salvar,
+                        cpf_salvar, turma_salvar, turno_estudar, situacao, no_sigep, texto_comp
                     )
                     
                     st.session_state["ultimo_protocolo"] = protocolo_final
                     st.session_state["ultimo_comprovante"] = texto_comp
-                    st.session_state["msg_sucesso"] = f"✅ Matrícula de {aluno['NOME DO ALUNO']} atualizada e comprovante salvo! Protocolo: {protocolo_final}"
+                    st.session_state["msg_sucesso"] = f"✅ Matrícula de {nome_salvar} atualizada e comprovante salvo! Protocolo: {protocolo_final}"
                     st.session_state["limpar_busca"] = True
                     st.rerun()
-
-        # ==========================================
-        # CENÁRIO B: ALUNO NÃO ENCONTRADO (CADASTRO NOVO)
-        # ==========================================
-        else:
-            st.warning("⚠️ Aluno não encontrado no banco de dados. Preencha todos os campos abaixo para cadastrar:")
-
-            turmas_existentes = sorted([t for t in df["TURMA"].unique().tolist() if str(t).strip() != "" and str(t).strip().upper() != "NÃO PACTUADO"])
-            opcoes_turma_novo = ["NÃO PACTUADO"] + turmas_existentes
-
-            st.subheader("Novo Cadastro Completo")
-            c_nasc, c_idade, c_vazio = st.columns(3)
-            data_nasc_novo = c_nasc.text_input("DATA NASCIMENTO (DD/MM/AAAA)", placeholder="Ex: 15/08/2010")
-            idade_calculada = calcular_idade(data_nasc_novo, agora_br)
-            c_idade.text_input("IDADE (Calculada Automaticamente)", value=idade_calculada, disabled=True)
-
-            with st.form("form_novo_aluno"):
-                c1, c2, c3 = st.columns(3)
-                id_educ = c1.text_input("ID EDUCACENSO")
-                turma = c2.selectbox("TURMA (Ano Anterior)", opcoes_turma_novo)
-                turno = c3.selectbox("TURNO (Ano Anterior)", ["MANHÃ", "TARDE", "NOITE", ""])
-
-                c4, c5 = st.columns(2)
-                nome_inicial = "" if busca.isdigit() else busca.upper()
-                cpf_inicial = formatar_cpf(busca) if busca.isdigit() else ""
-                nome_aluno = c4.text_input("NOME DO ALUNO", value=nome_inicial)
-                cpf = c5.text_input("CPF (000.000.000-00)", value=cpf_inicial)
-
-                nome_mae = st.text_input("NOME DA MÃE")
-
-                st.divider()
-                f1, f2, f3 = st.columns(3)
-                situacao = f1.selectbox("SITUAÇÃO", ["CONFIRMADA", "PENDENTE"])
-                f2.text_input("Data da Confirmação (Automática)", value=hoje_br, disabled=True)
-                turno_estudar = f3.selectbox("TURNO Q VAI ESTURDAR", ["MANHÃ", "TARDE", "NOITE"])
-
-                f4, f5 = st.columns(2)
-                f4.text_input("Protocolo de Atendimento (Automático)", value=protocolo_auto, disabled=True)
-                no_sigep = f5.selectbox("NO SIGEP", ["PENDENTE", "OK"])
-
-                if st.form_submit_button("➕ Cadastrar Novo Aluno", type="primary"):
-                    if not nome_aluno.strip():
-                        st.error("O campo NOME DO ALUNO é obrigatório.")
-                    else:
-                        cpf_final = formatar_cpf(cpf)
-                        nome_final = nome_aluno.strip().upper()
-                        nova_linha = [
-                            id_educ.strip(), turma, turno,
-                            nome_final, cpf_final,
-                            data_nasc_novo.strip(), idade_calculada, nome_mae.strip().upper(),
-                            situacao, hoje_br, turno_estudar,
-                            protocolo_auto, no_sigep
-                        ]
-                        sheet.append_row(nova_linha)
-                        
-                        texto_comp = gerar_texto_comprovante(
-                            nome_final, cpf_final, turma,
-                            turno_estudar, situacao, hoje_br, protocolo_auto, no_sigep
-                        )
-                        salvar_comprovante_planilha(
-                            spreadsheet, protocolo_auto, data_hora_br, nome_final,
-                            cpf_final, turma, turno_estudar, situacao, no_sigep, texto_comp
-                        )
-                        
-                        st.session_state["ultimo_protocolo"] = protocolo_auto
-                        st.session_state["ultimo_comprovante"] = texto_comp
-                        st.session_state["msg_sucesso"] = f"✅ Novo aluno {nome_final} cadastrado e comprovante salvo! Protocolo: {protocolo_auto}"
-                        st.session_state["limpar_busca"] = True
-                        st.rerun()
-
-# ==========================================
-# ABA 2: RELATÓRIOS E EXPORTAÇÃO POR TURMA
-# ==========================================
-with aba_relatorios:
-    st.subheader("📊 Consulta e Exportação de Listas")
-    
-    df_rel = df.copy()
-    df_rel["SITUAÇÃO_NORM"] = df_rel["SITUAÇÃO"].astype(str).str.strip().str.upper().replace("", "PENDENTE")
-    df_rel["TURNO_EFETIVO"] = turno_efetivo
-    df_rel["CPF"] = df_rel["CPF"].apply(formatar_cpf)
-
-    r1, r2, r3 = st.columns(3)
-    filtro_sit = r1.selectbox("Filtrar por Situação:", ["TODOS", "PENDENTE", "CONFIRMADA"])
-    filtro_turno = r2.selectbox("Filtrar por Turno:", ["TODOS", "MANHÃ", "TARDE", "NOITE"])
-    
-    turmas_disponiveis = ["TODAS"] + sorted([t for t in df_rel["TURMA"].unique().tolist() if str(t).strip() != ""])
-    filtro_turma = r3.selectbox("Filtrar por Turma:", turmas_disponiveis)
-
-    if filtro_sit != "TODOS":
-        df_rel = df_rel[df_rel["SITUAÇÃO_NORM"] == filtro_sit]
-    if filtro_turno != "TODOS":
-        df_rel = df_rel[df_rel["TURNO_EFETIVO"] == filtro_turno]
-    if filtro_turma != "TODAS":
-        df_rel = df_rel[df_rel["TURMA"] == filtro_turma]
-
-    colunas_exibir = [
-        "TURMA", "TURNO_EFETIVO", "NOME DO ALUNO", "CPF",
-        "NOME DA MÃE", "SITUAÇÃO_NORM", "Data da Confirmação",
-        "Protocolo de Atendimento", "NO SIGEP"
-    ]
-    df_exibir = df_rel[colunas_exibir].rename(columns={
-        "TURNO_EFETIVO": "TURNO",
-        "SITUAÇÃO_NORM": "SITUAÇÃO"
-    })
-
-    st.write(f"**Total filtrado:** {len(df_exibir)} aluno(s)")
-    st.dataframe(df_exibir, use_container_width=True, hide_index=True)
-
-    csv_dados = df_exibir.to_csv(index=False, sep=";").encode("utf-8-sig")
-    st.download_button(
-        "📥 Baixar Lista Filtrada (Excel / CSV)",
-        data=csv_dados,
-        file_name=f"lista_matriculas_{filtro_sit.lower()}_{filtro_turma}.csv",
-        mime="text/csv",
-        type="primary"
-    )
