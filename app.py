@@ -1,24 +1,24 @@
 import streamlit as st
 import gspread
-from google.oauth2.service_account import Credentials
 import pandas as pd
-from datetime import datetime, timezone, timedelta
 import json
+from datetime import datetime, timezone, timedelta
 
 st.set_page_config(page_title="Confirmação de Matrícula", layout="wide")
 
 @st.cache_resource
-@st.cache_resource
-
-@st.cache_resource
 def conectar_planilha():
-    creds_dict = dict(st.secrets["gcp_service_account"])
-    creds_dict["private_key"] = creds_dict["private_key"].replace("\\n", "\n")
+    # Lê o conteúdo completo do JSON salvo nos Secrets do Streamlit
+    creds_dict = json.loads(st.secrets["gcp_json"])
     client = gspread.service_account_from_dict(creds_dict)
     sheet = client.open("base_matriculas_geral").sheet1
     return sheet
 
-sheet = conectar_planilha()
+try:
+    sheet = conectar_planilha()
+except Exception as e:
+    st.error(f"❌ Erro ao conectar com a planilha Google Sheets: {e}")
+    st.stop()
 
 # Data atual no fuso horário de Brasília/Belém (UTC-3)
 fuso_br = timezone(timedelta(hours=-3))
@@ -96,7 +96,7 @@ if busca:
                 sheet.update(f"I{linha_planilha}:M{linha_planilha}", valores_atualizados)
                 
                 st.success("✅ Dados atualizados com sucesso na planilha!")
-                st.cache_resource.clear()
+                st.rerun()
 
     # CENÁRIO B: ALUNO NÃO ENCONTRADO (CADASTRO NOVO)
     else:
@@ -140,4 +140,4 @@ if busca:
                     ]
                     sheet.append_row(nova_linha)
                     st.success("✅ Novo aluno cadastrado com sucesso!")
-                    st.cache_resource.clear()
+                    st.rerun()
