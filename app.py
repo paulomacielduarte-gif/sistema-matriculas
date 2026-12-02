@@ -175,17 +175,7 @@ if busca:
             no_sigep = f5.selectbox("NO SIGEP", opcoes_sigep, index=idx_sigep)
 
             if st.form_submit_button("💾 Salvar Atualização", type="primary"):
-                linha_planilha = int(indice_escolhido) + 2
-                # Atualiza também a coluna E (CPF) garantindo o formato 000.000.000-00
-                sheet.update(f"E{linha_planilha}", [[cpf_formatado]])
-                valores_atualizados = [[situacao, data_conf, turno_estudar, protocolo, no_sigep]]
-                sheet.update(f"I{linha_planilha}:M{linha_planilha}", valores_atualizados)
-                
-                st.session_state["msg_sucesso"] = f"✅ Matrícula de {aluno['NOME DO ALUNO']} atualizada! Protocolo: {protocolo}"
-                st.session_state["limpar_busca"] = True
-                st.rerun()
-
-    # ==========================================
+                   # ==========================================
     # CENÁRIO B: ALUNO NÃO ENCONTRADO (CADASTRO NOVO)
     # ==========================================
     else:
@@ -225,8 +215,6 @@ if busca:
                     st.error("O campo NOME DO ALUNO é obrigatório.")
                 else:
                     cpf_final = formatar_cpf(cpf)
-                    nova_linha = [
-                        id_educ.strip(), turma.strip().upper(), turno,
                     nova_linha = [
                         id_educ.strip(), turma.strip().upper(), turno,
                         nome_aluno.strip().upper(), cpf_final,
