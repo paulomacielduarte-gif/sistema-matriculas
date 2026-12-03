@@ -352,7 +352,6 @@ inp_tarde = cv2.number_input("☀️ Total de Vagas — TARDE", min_value=0, ste
 inp_noite = cv3.number_input("🌙 Total de Vagas — NOITE", min_value=0, step=1, value=int(vagas_turnos.get("NOITE", 0)))
         cv4.write("")
         cv4.write("")
-
 ", unsafe_allow_html=True)
 if cv4.form_submit_button("💾 Salvar Vagas", type="primary", use_container_width=True):
 salvar_vagas_turnos(spreadsheet, inp_manha, inp_tarde, inp_noite)
