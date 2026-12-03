@@ -504,7 +504,7 @@ with aba_atendimento:
                         st.session_state["limpar_busca"] = True
                         st.rerun()
 
-        # ==========================================
+              # ==========================================
         # CENÁRIO B: ALUNO NÃO ENCONTRADO (CADASTRO NOVO)
         # ==========================================
         else:
@@ -512,23 +512,94 @@ with aba_atendimento:
 
             turmas_existentes = sorted([t for t in df["TURMA"].unique().tolist() if str(t).strip() != "" and str(t).strip().upper() != "NÃO PACTUADO"])
             opcoes_turma_novo = ["NÃO PACTUADO"] + turmas_existentes
-
-            st.subheader("Novo Cadastro Completo")
-            c_nasc, c_idade, _ = st.columns(3)
-            data_nasc_raw = c_nasc.text_input("DATA NASCIMENTO (DD/MM/AAAA ou DDMMAAAA)", placeholder="Ex: 01/12/2010 ou 01122010")
-            data_nasc_novo = formatar_data_br(data_nasc_raw)
-            idade_calculada = calcular_idade(data_nasc_novo, agora_br)
-            c_idade.text_input("IDADE (Calculada Automaticamente)", value=idade_calculada, disabled=True)
-
             protocolo_novo = gerar_protocolo_unico(agora_br)
 
-            with st.form("form_novo_aluno"):
-                c1, c2, c3 = st.columns(3)
-                id_educ = c1.text_input("ID EDUCACENSO")
-                turma = c2.selectbox("TURMA (Ano Anterior)", opcoes_turma_novo)
-                turno = c3.selectbox("TURNO (Ano Anterior)", ["MANHÃ", "TARDE", "NOITE", ""])
+            def on_change_data_nasc():
+                val = st.session_state.get("nasc_novo_input", "")
+                st.session_state["nasc_novo_input"] = formatar_data_br(val)
 
-                c4, c5 = st.columns(2)
-                nome_inicial = "" if busca_digitos else busca.upper()
-                cpf_inicial = formatar_cpf(busca) if busca_digitos else ""
-                nome_aluno = c4.text_input("NOME DO ALUNO *", value=nome_inicial)
+            st.subheader("Dados Cadastrais — Novo Aluno")
+            c1, c2, c3 = st.columns(3)
+            id_educ = c1.text_input("ID EDUCACENSO", key="novo_id_educ")
+            turma = c2.selectbox("TURMA (Ano Anterior)", opcoes_turma_novo, key="novo_turma")
+            turno = c3.selectbox("TURNO (Ano Anterior)", ["MANHÃ", "TARDE", "NOITE", ""], key="novo_turno")
+
+            c4, c5 = st.columns(2)
+            nome_inicial = "" if busca_digitos else busca.upper()
+            cpf_inicial = formatar_cpf(busca) if busca_digitos else ""
+            nome_aluno = c4.text_input("NOME DO ALUNO *", value=nome_inicial, key="novo_nome")
+            cpf = c5.text_input("CPF", value=cpf_inicial, key="novo_cpf")
+
+            c6, c7, c8 = st.columns(3)
+            data_nasc_raw = c6.text_input(
+                "DATA NASCIMENTO",
+                placeholder="Ex: 01122010 ou 01/12/2010",
+                key="nasc_novo_input",
+                on_change=on_change_data_nasc
+            )
+            data_nasc_novo = formatar_data_br(data_nasc_raw)
+            idade_calculada = calcular_idade(data_nasc_novo, agora_br)
+            c7.text_input("IDADE", value=idade_calculada, disabled=True)
+            nome_mae = c8.text_input("NOME DA MÃE", key="novo_mae")
+
+            st.divider()
+            with st.form("form_novo_aluno_confirmacao"):
+                st.subheader("Preencher Dados de Confirmação")
+
+                f1, f2, f3 = st.columns(3)
+                situacao = f1.selectbox("SITUAÇÃO", ["CONFIRMADA", "PENDENTE"])
+                f2.text_input("Data da Confirmação (Automática)", value=hoje_br, disabled=True)
+                turno_estudar = f3.selectbox("TURNO Q VAI ESTURDAR", ["MANHÃ", "TARDE", "NOITE"])
+
+                f4, f5 = st.columns(2)
+                f4.text_input("Protocolo de Atendimento (Automático)", value=protocolo_novo, disabled=True)
+                no_sigep = f5.selectbox("NO SIGEP", ["PENDENTE", "OK"])
+
+                st.write("")
+                clicou_cadastrar = st.form_submit_button("➕ Cadastrar Novo Aluno", type="primary")
+
+            if clicou_cadastrar:
+                cpf_digitos_novo = limpar_digitos(cpf)
+                cpf_duplicado = df[df["CPF"].apply(limpar_digitos) == cpf_digitos_novo] if cpf_digitos_novo else pd.DataFrame()
+
+                if not nome_aluno.strip():
+                    st.error("❌ O campo NOME DO ALUNO é obrigatório.")
+                elif cpf.strip() and not validar_cpf(cpf):
+                    st.error("❌ O CPF informado é inválido. Verifique os números digitados.")
+                elif not cpf_duplicado.empty:
+                    nome_existente = cpf_duplicado.iloc[0]["NOME DO ALUNO"]
+                    st.error(f"❌ Este CPF já está cadastrado para o aluno: **{nome_existente}**. Pesquise pelo nome ou CPF acima para atualizar.")
+                else:
+                    cpf_final = formatar_cpf(cpf)
+                    nome_final = nome_aluno.strip().upper()
+                    nova_linha = [
+                        id_educ.strip(), turma, turno,
+                        nome_final, cpf_final,
+                        data_nasc_novo, idade_calculada, nome_mae.strip().upper(),
+                        situacao, hoje_br, turno_estudar,
+                        protocolo_novo, no_sigep
+                    ]
+                    sheet.append_row(nova_linha)
+
+                    texto_comp = gerar_texto_comprovante(
+                        nome_final, cpf_final, turma,
+                        turno_estudar, situacao, hoje_br, protocolo_novo, no_sigep
+                    )
+                    salvar_comprovante_planilha(
+                        spreadsheet, protocolo_novo, data_hora_br, nome_final,
+                        cpf_final, turma, turno_estudar, situacao, no_sigep, texto_comp
+                    )
+
+                    for k in ["novo_id_educ", "novo_nome", "novo_cpf", "nasc_novo_input", "novo_mae"]:
+                        if k in st.session_state:
+                            del st.session_state[k]
+
+                    st.cache_data.clear()
+                    st.session_state["dados_ultimo_comp"] = {
+                        "nome": nome_final, "cpf": cpf_final, "turma": turma,
+                        "turno": turno_estudar, "situacao": situacao,
+                        "data_conf": hoje_br, "protocolo": protocolo_novo, "sigep": no_sigep
+                    }
+                    st.session_state["msg_sucesso"] = f"✅ Novo aluno {nome_final} cadastrado! Protocolo: {protocolo_novo}"
+                    st.session_state["limpar_busca"] = True
+                    st.rerun()
