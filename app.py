@@ -8,7 +8,12 @@ import unicodedata
 import random
 from datetime import datetime, timezone, timedelta
 
-st.set_page_config(page_title="Confirmação de Matrícula", layout="wide")
+st.set_page_config(
+    page_title="Confirmação de Matrícula",
+    page_icon="icone_matriculas.png",
+    layout="wide"
+)
+
 
 # ==========================================
 # ESTILO VISUAL
