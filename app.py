@@ -603,3 +603,88 @@ with aba_atendimento:
                     st.session_state["msg_sucesso"] = f"✅ Novo aluno {nome_final} cadastrado! Protocolo: {protocolo_novo}"
                     st.session_state["limpar_busca"] = True
                     st.rerun()
+
+# ==========================================
+# ABA 2: REIMPRIMIR COMPROVANTE ANTIGO
+# ==========================================
+with aba_comprovantes:
+    st.subheader("🧾 Buscar e Reimprimir Comprovante")
+    busca_comp = st.text_input("Pesquisar comprovante por Nome do Aluno, CPF ou Número do Protocolo:").strip()
+
+    if busca_comp:
+        busca_comp_norm = remover_acentos(busca_comp)
+        busca_comp_dig = limpar_digitos(busca_comp)
+        df_comp_base = df[df["Protocolo de Atendimento"].astype(str).str.strip() != ""].copy()
+
+        m_nome = df_comp_base["NOME DO ALUNO"].apply(remover_acentos).str.contains(re.escape(busca_comp_norm), na=False)
+        m_prot = df_comp_base["Protocolo de Atendimento"].astype(str).str.contains(re.escape(busca_comp), case=False, na=False)
+        cpf_dig_comp = df_comp_base["CPF"].apply(limpar_digitos)
+        m_cpf = cpf_dig_comp.str.contains(busca_comp_dig, na=False) if busca_comp_dig else pd.Series(False, index=df_comp_base.index)
+
+        res_comp = df_comp_base[m_nome | m_prot | m_cpf]
+
+        if not res_comp.empty:
+            idx_comp = st.selectbox(
+                "Selecione o atendimento para reimprimir:",
+                res_comp.index.tolist(),
+                format_func=lambda i: f"Protocolo {df.loc[i, 'Protocolo de Atendimento']} — {df.loc[i, 'NOME DO ALUNO']} ({df.loc[i, 'Data da Confirmação']})"
+            )
+            reg = df.loc[idx_comp]
+            turno_comp = str(reg["TURNO Q VAI ESTURDAR"]).strip() or str(reg["TURNO"]).strip()
+            exibir_comprovante_imprimivel(
+                reg["NOME DO ALUNO"], formatar_cpf(reg["CPF"]), reg["TURMA"],
+                turno_comp, reg["SITUAÇÃO"], reg["Data da Confirmação"],
+                reg["Protocolo de Atendimento"], reg["NO SIGEP"], chave_unica="reimp"
+            )
+        else:
+            st.info("Nenhum comprovante encontrado com esse filtro.")
+
+# ==========================================
+# ABA 3: RELATÓRIOS E EXPORTAÇÃO POR TURMA
+# ==========================================
+with aba_relatorios:
+    st.subheader("📊 Consulta e Exportação de Listas")
+
+    df_rel = df.copy()
+    df_rel["SITUAÇÃO_NORM"] = df_rel["SITUAÇÃO"].astype(str).str.strip().str.upper().replace("", "PENDENTE")
+    df_rel["TURNO_EFETIVO"] = turno_efetivo
+    df_rel["CPF"] = df_rel["CPF"].apply(formatar_cpf)
+
+    r1, r2, r3, r4 = st.columns(4)
+    filtro_sit = r1.selectbox("Situação:", ["TODOS", "PENDENTE", "CONFIRMADA"])
+    filtro_turno = r2.selectbox("Turno:", ["TODOS", "MANHÃ", "TARDE", "NOITE"])
+    turmas_disponiveis = ["TODAS"] + sorted([t for t in df_rel["TURMA"].unique().tolist() if str(t).strip() != ""])
+    filtro_turma = r3.selectbox("Turma:", turmas_disponiveis)
+    filtro_sigep = r4.selectbox("Status SIGEP:", ["TODOS", "PENDENTE", "OK"])
+
+    if filtro_sit != "TODOS":
+        df_rel = df_rel[df_rel["SITUAÇÃO_NORM"] == filtro_sit]
+    if filtro_turno != "TODOS":
+        df_rel = df_rel[df_rel["TURNO_EFETIVO"] == filtro_turno]
+    if filtro_turma != "TODAS":
+        df_rel = df_rel[df_rel["TURMA"] == filtro_turma]
+    if filtro_sigep != "TODOS":
+        df_rel = df_rel[df_rel["NO SIGEP"].astype(str).str.strip().str.upper() == filtro_sigep]
+
+    colunas_exibir = [
+        "TURMA", "TURNO_EFETIVO", "NOME DO ALUNO", "CPF",
+        "NOME DA MÃE", "SITUAÇÃO_NORM", "Data da Confirmação",
+        "Protocolo de Atendimento", "NO SIGEP"
+    ]
+    df_exibir = df_rel[colunas_exibir].rename(columns={
+        "TURNO_EFETIVO": "TURNO",
+        "SITUAÇÃO_NORM": "SITUAÇÃO"
+    })
+
+    st.write(f"**Total filtrado:** {len(df_exibir)} aluno(s)")
+    st.dataframe(df_exibir, use_container_width=True, hide_index=True)
+
+    csv_dados = df_exibir.to_csv(index=False, sep=";").encode("utf-8-sig")
+    st.download_button(
+        "📥 Baixar Lista Filtrada (Excel / CSV)",
+        data=csv_dados,
+        file_name=f"lista_matriculas_{filtro_sit.lower()}_{filtro_turma}.csv",
+        mime="text/csv",
+        type="primary"
+    )
+
