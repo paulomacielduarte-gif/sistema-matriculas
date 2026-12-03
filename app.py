@@ -242,7 +242,7 @@ def exibir_comprovante_imprimivel(nome, cpf, turma, turno, situacao, data_conf, 
         data=texto_comp,
         file_name=f"comprovante_{protocolo}.txt",
         mime="text/plain",
-Use o código com cuidado.
+
 key=f"dl_{chave_unica}_{protocolo}"
 )
 def salvar_comprovante_planilha(spreadsheet, protocolo, data_hora, nome, cpf, turma, turno, situacao, sigep, texto_comp):
